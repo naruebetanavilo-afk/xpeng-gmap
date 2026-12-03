@@ -31,7 +31,10 @@
   <button id="bSay">2. ทดสอบเสียงพูด</button>
   <button id="bBt">3. ทดสอบ Bluetooth</button>
   <button id="bWv">4. ทดสอบ Netflix / Widevine</button>
+  <button id="bAnd">5. ทดสอบระบบ Android</button>
 </div>
+
+<pre id="andOut" style="display:none; font-size:17px"></pre>
 
 <pre id="wvOut" style="display:none; font-size:17px"></pre>
 
@@ -311,6 +314,88 @@
     }
     lines.push('ทดสอบ Widevine ทีละระดับ');
     next();
+  };
+
+  // ปุ่ม 5: ดูว่า browser นี้เป็น Android จริงหรือไม่ และระบบข้างใต้เป็นอะไร
+  document.getElementById('bAnd').onclick = function () {
+    var out = document.getElementById('andOut'), lines = ['ข้อมูลระบบที่หน้าเว็บมองเห็น'], pending = 0, score = 0;
+    function show() {
+      out.style.display = 'block';
+      out.innerHTML = '';
+      var tail = pending > 0 ? ['', 'กำลังตรวจเพิ่ม...'] : ['',
+        score >= 2 ? 'สรุป: เป็น Chrome ของ Android' + (/Android/i.test(navigator.userAgent) ? '' : ' ที่แจ้งตัวเป็นคอม Linux') + ' (พบร่องรอย Android ' + score + ' จุด)'
+                   : 'สรุป: ไม่พบร่องรอย Android ชัดเจนจากฝั่งหน้าเว็บ (พบ ' + score + ' จุด)'];
+      out.appendChild(document.createTextNode(lines.concat(tail).join('\n')));
+    }
+    function add(label, value, isAndroidHint) {
+      if (isAndroidHint) score++;
+      lines.push((isAndroidHint ? '[Android] ' : '') + label + ': ' + value);
+    }
+    function yes(v) { return v ? 'มี' : 'ไม่มี'; }
+
+    var ua = navigator.userAgent;
+    add('User agent แจ้งว่า', /Android/i.test(ua) ? 'Android' : /Linux/i.test(ua) ? 'Linux (คอม)' : 'อื่นๆ', /Android/i.test(ua));
+    add('เป็น WebView', /; wv\)/.test(ua) ? 'ใช่' : 'ไม่พบเครื่องหมาย wv', /; wv\)/.test(ua));
+    add('navigator.platform', navigator.platform || '-', /arm|aarch|android/i.test(navigator.platform || ''));
+    add('จุดสัมผัสพร้อมกัน', navigator.maxTouchPoints, false);
+    add('แกนประมวลผล', navigator.hardwareConcurrency || '-', false);
+    add('หน่วยความจำ (ประมาณ)', navigator.deviceMemory ? navigator.deviceMemory + ' GB' : '-', false);
+    add('ภาษา', (navigator.languages || [navigator.language]).join(', '), false);
+    var c = navigator.connection;
+    add('เครือข่าย', c ? (c.type || '-') + ' / ' + (c.effectiveType || '-') + ' / ' + (c.downlink || '-') + ' Mbps' : '-',
+        !!(c && c.type));  // connection.type มีเฉพาะ Chrome บน Android/ChromeOS
+
+    // API ที่ Chrome บนคอม Linux ไม่มี แต่บน Android มี
+    add('navigator.share', yes(has(navigator, 'share')), has(navigator, 'share'));
+    add('getInstalledRelatedApps', yes(has(navigator, 'getInstalledRelatedApps')), false);
+    add('ContactsManager', yes(has(navigator, 'contacts')), has(navigator, 'contacts'));
+    add('screen.orientation.lock', yes(screen.orientation && has(screen.orientation, 'lock')), false);
+    add('chrome.runtime (ส่วนขยาย มีเฉพาะคอม)', yes(window.chrome && window.chrome.runtime), false);
+    add('PDF viewer ในตัว (มีเฉพาะคอม)', yes(navigator.pdfViewerEnabled), false);
+    try {
+      var gl = document.createElement('canvas').getContext('webgl');
+      var ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      var r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '-';
+      add('ชิปกราฟิก', r, /Adreno|Mali|PowerVR/i.test(r));
+    } catch (e) {}
+    add('ผล Widevine จากปุ่ม 4 เคยขึ้น MediaDrmBridge', 'ถ้าเคย = Android แน่นอน (กดปุ่ม 4 เพื่อดู)', false);
+
+    // ข้อมูลจริงที่ browser ซ่อนไว้หลัง user agent
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      pending++;
+      add('userAgentData.platform', navigator.userAgentData.platform + (navigator.userAgentData.mobile ? ' (mobile)' : ''),
+          /Android/i.test(navigator.userAgentData.platform));
+      navigator.userAgentData.getHighEntropyValues(
+        ['platformVersion', 'model', 'architecture', 'bitness', 'fullVersionList', 'formFactor']
+      ).then(function (v) {
+        add('รุ่นระบบ', v.platformVersion || '-', false);
+        add('รุ่นเครื่อง', v.model || '-', !!v.model);
+        add('สถาปัตยกรรม', (v.architecture || '-') + ' ' + (v.bitness || ''), /arm/i.test(v.architecture || ''));
+        var list = (v.fullVersionList || []).map(function (b) { return b.brand + ' ' + b.version; });
+        add('ตัว browser', list.join(' | ') || '-', false);
+      }, function (e) { add('ข้อมูลเชิงลึก', 'ขอไม่ได้ (' + e.name + ')', false); })
+        .then(function () { pending--; show(); });
+    } else {
+      add('userAgentData', 'ไม่มี', false);
+    }
+
+    // ความสามารถถอดรหัสวิดีโอเข้ารหัส ตามที่ระบบรายงาน
+    if (navigator.mediaCapabilities && navigator.mediaCapabilities.decodingInfo) {
+      var tests = [['720p ซอฟต์แวร์', 1280, 720, 'SW_SECURE_CRYPTO'], ['1080p ฮาร์ดแวร์', 1920, 1080, 'HW_SECURE_ALL']];
+      for (var i = 0; i < tests.length; i++) (function (t) {
+        pending++;
+        navigator.mediaCapabilities.decodingInfo({
+          type: 'media-source',
+          video: { contentType: 'video/mp4; codecs="avc1.640028"', width: t[1], height: t[2], bitrate: 4000000, framerate: 30 },
+          keySystemConfiguration: { keySystem: 'com.widevine.alpha', video: { robustness: t[3] } }
+        }).then(function (r) {
+          add('เล่นวิดีโอเข้ารหัส ' + t[0], (r.supported ? 'รองรับ' : 'ไม่รองรับ') +
+              (r.supported ? ', ลื่น: ' + yes(r.smooth) + ', ประหยัดพลังงาน: ' + yes(r.powerEfficient) : ''), false);
+        }, function (e) { add('เล่นวิดีโอเข้ารหัส ' + t[0], 'ตรวจไม่ได้ (' + e.name + ')', false); })
+          .then(function () { pending--; show(); });
+      })(tests[i]);
+    }
+    show();
   };
 
   drm('pr', 'com.microsoft.playready', '', 'ไม่มี (ปกติสำหรับ browser ตระกูล Chrome)');
