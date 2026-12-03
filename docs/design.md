@@ -57,3 +57,16 @@ OBD-II data, saved places, importing shared Google Maps lists, multi-user accoun
   standard APIs. Deployers are responsible for their own key usage.
 - API usage is billed to the deployer beyond the free allowance; README
   recommends quotas and budget alerts.
+
+## Measured on the car (G6 2024, XOS 5.9.12)
+
+From `/check` on the in-car browser:
+
+- Chrome 120, desktop Linux user agent, Adreno 640, WebGL2, ES2020 and modules.
+- Viewport 876 x 518 CSS px at device pixel ratio 1.75. The UI is sized for this.
+- Geolocation prompts for permission and can be granted.
+- Speech synthesis lists two voices, none Thai, but Thai text with `lang=th-TH`
+  is spoken through the car speakers.
+- Web Bluetooth opens the device chooser and lists nearby devices.
+- Widevine reports both software and hardware security levels; PlayReady is absent.
+- H.264, HEVC, VP9, AV1 and AAC are supported through Media Source Extensions.
