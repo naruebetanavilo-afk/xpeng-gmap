@@ -22,7 +22,7 @@
 </head>
 <body>
 <h1>ตรวจสอบ browser บนรถ</h1>
-<p class="sub">เปิดหน้านี้บนจอรถ กดปุ่มทดสอบทั้งสามปุ่ม แล้วถ่ายรูปหน้าจอผลลัพธ์</p>
+<p class="sub">เปิดหน้านี้บนจอรถ กดปุ่มทดสอบทุกปุ่ม แล้วถ่ายรูปหน้าจอผลลัพธ์</p>
 
 <table id="t"></table>
 
@@ -30,7 +30,10 @@
   <button id="bGeo">1. ทดสอบตำแหน่ง GPS</button>
   <button id="bSay">2. ทดสอบเสียงพูด</button>
   <button id="bBt">3. ทดสอบ Bluetooth</button>
+  <button id="bWv">4. ทดสอบ Netflix / Widevine</button>
 </div>
+
+<pre id="wvOut" style="display:none; font-size:17px"></pre>
 
 <pre id="ua"></pre>
 
@@ -240,25 +243,26 @@
   }
   drm('wv', 'com.widevine.alpha', 'SW_SECURE_CRYPTO', 'ไม่มี Widevine — นี่คือสาเหตุที่ Netflix เล่นไม่ได้');
   drm('wvhw', 'com.widevine.alpha', 'HW_SECURE_ALL', 'ไม่มีระดับฮาร์ดแวร์ — ถ้าเล่นได้จะได้แค่ภาพความละเอียดต่ำ');
-  // แถวบนถามแค่ว่า browser "บอกว่ารองรับ" แถวนี้ลองเปิดใช้ตัวถอดรหัสจริง
+  // แถวบนถามแค่ว่า browser "บอกว่ารองรับ" ส่วนนี้ลองเปิดใช้ตัวถอดรหัสจริง
   // จนถึงขั้นสร้างคำขอใบอนุญาต ซึ่งเป็นจุดที่ Netflix error M7702-1003 ล้ม
-  (function () {
-    if (!has(navigator, 'requestMediaKeySystemAccess')) { set('wvrun', 'no', 'ไม่มีระบบ DRM'); return; }
+  // กล่อง PSSH ของ Widevine แบบสั้นที่สุด ใช้ key id สมมติ ไม่เกี่ยวกับเนื้อหาจริง
+  var PSSH = [0,0,0,52, 112,115,115,104, 0,0,0,0,
+    0xed,0xef,0x8b,0xa9,0x79,0xd6,0x4a,0xce,0xa3,0xc8,0x27,0xdc,0xd5,0x1d,0x21,0xed,
+    0,0,0,20, 8,1,18,16, 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+
+  // cb(ok, ข้อความ)
+  function tryWidevine(robustness, cb) {
+    if (!has(navigator, 'requestMediaKeySystemAccess')) { cb(false, 'ไม่มีระบบ DRM'); return; }
     var stage = 'ขอสิทธิ์ใช้ Widevine', done = false;
+    function finish(ok, msg) { if (done) return; done = true; cb(ok, msg); }
     function fail(e) {
-      if (done) return; done = true;
-      set('wvrun', 'no', 'ล้มที่ขั้น "' + stage + '" [' + ((e && e.name) || '') + ' ' + ((e && e.message) || e) + ']');
+      finish(false, 'ล้มที่ขั้น "' + stage + '" [' + ((e && e.name) || '') + ' ' + ((e && e.message) || e) + ']');
     }
-    // กล่อง PSSH ของ Widevine แบบสั้นที่สุด ใช้ key id สมมติ ไม่เกี่ยวกับเนื้อหาจริง
-    var pssh = [0,0,0,52, 112,115,115,104, 0,0,0,0,
-      0xed,0xef,0x8b,0xa9,0x79,0xd6,0x4a,0xce,0xa3,0xc8,0x27,0xdc,0xd5,0x1d,0x21,0xed,
-      0,0,0,20, 8,1,18,16, 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
-    set('wvrun', 'wait', 'กำลังทดสอบ...');
     setTimeout(function () { fail({ name: 'Timeout', message: 'ไม่ตอบภายใน 10 วินาที' }); }, 10000);
     try {
       navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{
         initDataTypes: ['cenc'],
-        videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"', robustness: 'SW_SECURE_CRYPTO' }]
+        videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"', robustness: robustness }]
       }]).then(function (access) {
         stage = 'เปิดตัวถอดรหัส (createMediaKeys)';
         return access.createMediaKeys();
@@ -266,13 +270,48 @@
         stage = 'สร้างคำขอใบอนุญาต (generateRequest)';
         var session = keys.createSession();
         session.addEventListener('message', function (ev) {
-          if (done) return; done = true;
-          set('wvrun', 'ok', 'ตัวถอดรหัสทำงาน สร้างคำขอได้ ' + ev.message.byteLength + ' ไบต์ (' + ev.messageType + ')');
+          finish(true, 'สร้างคำขอได้ ' + ev.message.byteLength + ' ไบต์ (' + ev.messageType + ')');
         });
-        return session.generateRequest('cenc', new Uint8Array(pssh));
+        return session.generateRequest('cenc', new Uint8Array(PSSH));
       }).then(null, fail);
     } catch (e) { fail(e); }
-  })();
+  }
+
+  set('wvrun', 'wait', 'กำลังทดสอบ...');
+  tryWidevine('SW_SECURE_CRYPTO', function (ok, msg) {
+    set('wvrun', ok ? 'ok' : 'no', (ok ? 'ตัวถอดรหัสทำงาน ' : '') + msg);
+  });
+
+  // ปุ่ม 4: ไล่ทดสอบทุกระดับความปลอดภัยทีละระดับ
+  var LEVELS = ['SW_SECURE_CRYPTO', 'SW_SECURE_DECODE', 'HW_SECURE_CRYPTO', 'HW_SECURE_DECODE', 'HW_SECURE_ALL'];
+  document.getElementById('bWv').onclick = function () {
+    var out = document.getElementById('wvOut'), lines = [], passed = 0, i = 0;
+    function show(extra) {
+      out.style.display = 'block';
+      out.innerHTML = '';
+      out.appendChild(document.createTextNode(lines.concat(extra || []).join('\n')));
+    }
+    function next() {
+      if (i >= LEVELS.length) {
+        var verdict = passed === 0
+          ? 'สรุป: ตัวถอดรหัส Widevine ในรถใช้งานไม่ได้จริง ตรงกับ error M7702-1003 ของ Netflix ต้องให้ Xpeng แก้ในระบบรถ'
+          : passed === LEVELS.length
+            ? 'สรุป: Widevine ทำงานครบทุกระดับ ปัญหาน่าจะอยู่ที่ Netflix ไม่รับรองอุปกรณ์นี้'
+            : 'สรุป: Widevine ทำงานบางระดับ (' + passed + '/' + LEVELS.length + ')';
+        show(['', verdict]);
+        return;
+      }
+      var level = LEVELS[i++];
+      show(['กำลังทดสอบ ' + level + ' ...']);
+      tryWidevine(level, function (ok, msg) {
+        if (ok) passed++;
+        lines.push((ok ? '[ผ่าน] ' : '[ไม่ผ่าน] ') + level + ' — ' + msg);
+        next();
+      });
+    }
+    lines.push('ทดสอบ Widevine ทีละระดับ');
+    next();
+  };
 
   drm('pr', 'com.microsoft.playready', '', 'ไม่มี (ปกติสำหรับ browser ตระกูล Chrome)');
 
