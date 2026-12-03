@@ -75,6 +75,11 @@
   row('wake', 'กันจอดับ (Wake Lock)');
   row('store', 'จำค่าในเครื่อง (localStorage)');
   row('screen', 'ขนาดจอ');
+  row('mse', 'สตรีมวิดีโอ (MSE)');
+  row('wv', 'DRM Widevine (Netflix ต้องใช้)');
+  row('wvhw', 'Widevine ระดับฮาร์ดแวร์ (ภาพ HD)');
+  row('pr', 'DRM PlayReady');
+  row('codec', 'ชนิดวิดีโอที่เล่นได้');
 
   // HTTPS
   var secure = window.isSecureContext === true || location.protocol === 'https:';
@@ -192,6 +197,49 @@
   // Screen
   set('screen', 'ok', window.innerWidth + ' x ' + window.innerHeight + ' (จอ ' + screen.width + ' x ' + screen.height +
       ', อัตราส่วนพิกเซล ' + (window.devicePixelRatio || 1) + ')');
+
+  // ---- วิดีโอสตรีมมิง / DRM (สาเหตุที่ Netflix เปิดไม่ได้) ----
+  var MS = window.MediaSource || window.WebKitMediaSource;
+  set('mse', MS ? 'ok' : 'no', MS ? '' : 'ไม่มี Media Source Extensions — บริการสตรีมมิงส่วนใหญ่เล่นไม่ได้');
+
+  var codecs = [
+    ['H.264', 'video/mp4; codecs="avc1.640028"'],
+    ['HEVC', 'video/mp4; codecs="hvc1.1.6.L120.90"'],
+    ['VP9', 'video/webm; codecs="vp09.00.40.08"'],
+    ['AV1', 'video/mp4; codecs="av01.0.08M.08"'],
+    ['AAC', 'audio/mp4; codecs="mp4a.40.2"']
+  ];
+  (function () {
+    var out = [], h264 = false;
+    for (var i = 0; i < codecs.length; i++) {
+      var ok = false;
+      try { ok = !!MS && MS.isTypeSupported(codecs[i][1]); } catch (e) {}
+      if (i === 0) h264 = ok;
+      out.push(codecs[i][0] + ': ' + (ok ? 'ได้' : 'ไม่ได้'));
+    }
+    set('codec', h264 ? 'ok' : 'no', out.join(', '));
+  })();
+
+  function drm(key, system, robustness, noMsg) {
+    if (!has(navigator, 'requestMediaKeySystemAccess')) {
+      set(key, 'no', 'browser นี้ไม่มีระบบ DRM (EME) เลย');
+      return;
+    }
+    var cap = { contentType: 'video/mp4; codecs="avc1.42E01E"' };
+    if (robustness) cap.robustness = robustness;
+    var cfg = [{ initDataTypes: ['cenc'], videoCapabilities: [cap] }];
+    set(key, 'wait', 'กำลังตรวจ...');
+    try {
+      navigator.requestMediaKeySystemAccess(system, cfg).then(function (a) {
+        set(key, 'ok', a.keySystem + (robustness ? ' (' + robustness + ')' : ''));
+      }, function (e) {
+        set(key, 'no', noMsg + ' [' + ((e && e.name) || 'error') + ']');
+      });
+    } catch (e) { set(key, 'no', noMsg + ' [' + e + ']'); }
+  }
+  drm('wv', 'com.widevine.alpha', 'SW_SECURE_CRYPTO', 'ไม่มี Widevine — นี่คือสาเหตุที่ Netflix เล่นไม่ได้');
+  drm('wvhw', 'com.widevine.alpha', 'HW_SECURE_ALL', 'ไม่มีระดับฮาร์ดแวร์ — ถ้าเล่นได้จะได้แค่ภาพความละเอียดต่ำ');
+  drm('pr', 'com.microsoft.playready', '', 'ไม่มี (ปกติสำหรับ browser ตระกูล Chrome)');
 
   document.getElementById('ua').appendChild(document.createTextNode(navigator.userAgent));
 })();
