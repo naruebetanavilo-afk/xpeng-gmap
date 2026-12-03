@@ -19,6 +19,7 @@ const BROWSER_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY;
 const BANGKOK: LatLng = { lat: 13.7563, lng: 100.5018 };
 const REROUTE_AFTER_FIXES = 3;
 const REROUTE_MIN_GAP_MS = 15000;
+const MIN_FIX_GAP_MS = 900;
 
 type Fix = LatLng & { heading: number | null; speedKmh: number | null };
 type Item = Place | Charger;
@@ -226,11 +227,19 @@ export default function MapApp() {
       return;
     }
     let prev: Fix | null = null;
+    let lastAt = 0;
     const id = navigator.geolocation.watchPosition(
       (p) => {
+        // The car reports many fixes per second; one per second is plenty and
+        // keeps "three fixes off route" meaning about three seconds.
+        if (p.timestamp - lastAt < MIN_FIX_GAP_MS) return;
+        lastAt = p.timestamp;
         const c = p.coords;
         const here = { lat: c.latitude, lng: c.longitude };
         let heading = c.heading !== null && !Number.isNaN(c.heading) ? c.heading : null;
+        // Standing still, the car reports heading 0 (north). Keep the last
+        // real heading so the arrow does not swing at every stop.
+        if (prev && c.speed !== null && c.speed < 1) heading = prev.heading;
         // Some devices give no heading; derive it from movement instead.
         if (heading === null && prev) {
           heading =

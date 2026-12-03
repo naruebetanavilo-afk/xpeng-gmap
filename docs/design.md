@@ -64,7 +64,8 @@ From `/check` on the in-car browser:
 
 - Chrome 120, desktop Linux user agent, Adreno 640, WebGL2, ES2020 and modules.
 - Viewport 876 x 518 CSS px at device pixel ratio 1.75. The UI is sized for this.
-- Geolocation prompts for permission and can be granted.
+- Geolocation works: about 1 m accuracy, with speed and heading, at many fixes
+  per second. Heading reads 0 while stationary.
 - Speech synthesis lists two voices, none Thai, but Thai text with `lang=th-TH`
   is spoken through the car speakers.
 - Web Bluetooth opens the device chooser and lists nearby devices.
