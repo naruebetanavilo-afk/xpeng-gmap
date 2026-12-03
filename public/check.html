@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตรวจสอบ browser บนรถ</title>
+<style>
+  body { margin: 0; padding: 24px; background: #0e1116; color: #e8eaed; font: 20px/1.5 sans-serif; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: #9aa4b2; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 10px 12px; border-bottom: 1px solid #262c36; vertical-align: top; }
+  td.name { width: 34%; color: #c3cad5; }
+  td.st { width: 90px; font-weight: bold; white-space: nowrap; }
+  .ok { color: #4ade80; } .no { color: #f87171; } .wait { color: #fbbf24; }
+  td.info { color: #9aa4b2; word-break: break-word; font-size: 17px; }
+  .btns { margin: 22px 0; }
+  button { font-size: 22px; padding: 16px 24px; margin: 0 12px 12px 0; border: 0; border-radius: 12px;
+           background: #2563eb; color: #fff; }
+  pre { background: #171b22; padding: 14px; border-radius: 10px; font-size: 15px; white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>ตรวจสอบ browser บนรถ</h1>
+<p class="sub">เปิดหน้านี้บนจอรถ กดปุ่มทดสอบทั้งสามปุ่ม แล้วถ่ายรูปหน้าจอผลลัพธ์</p>
+
+<table id="t"></table>
+
+<div class="btns">
+  <button id="bGeo">1. ทดสอบตำแหน่ง GPS</button>
+  <button id="bSay">2. ทดสอบเสียงพูด</button>
+  <button id="bBt">3. ทดสอบ Bluetooth</button>
+</div>
+
+<pre id="ua"></pre>
+
+<script>
+/* เขียนแบบ ES5 ล้วน เพื่อให้รันได้แม้ browser บนรถจะเก่า */
+(function () {
+  var table = document.getElementById('t');
+  var rows = {};
+
+  function row(key, name) {
+    var tr = document.createElement('tr');
+    var a = document.createElement('td'); a.className = 'name'; a.appendChild(document.createTextNode(name));
+    var b = document.createElement('td'); b.className = 'st';
+    var c = document.createElement('td'); c.className = 'info';
+    tr.appendChild(a); tr.appendChild(b); tr.appendChild(c);
+    table.appendChild(tr);
+    rows[key] = { st: b, info: c };
+  }
+
+  function set(key, state, info) {
+    var r = rows[key];
+    var label = state === 'ok' ? 'ใช้ได้' : state === 'no' ? 'ไม่ได้' : 'รอทดสอบ';
+    r.st.className = 'st ' + state;
+    r.st.innerHTML = '';
+    r.st.appendChild(document.createTextNode(label));
+    r.info.innerHTML = '';
+    r.info.appendChild(document.createTextNode(info || ''));
+  }
+
+  function has(obj, prop) { try { return !!obj && prop in obj; } catch (e) { return false; } }
+
+  function evalOk(code) { try { new Function(code); return true; } catch (e) { return false; } }
+
+  row('https', 'เชื่อมต่อแบบปลอดภัย (HTTPS)');
+  row('js', 'JavaScript รุ่นใหม่');
+  row('webgl', 'WebGL (แผนที่แบบเวกเตอร์)');
+  row('geo', 'ตำแหน่ง GPS');
+  row('tts', 'เสียงพูด (นำทางด้วยเสียง)');
+  row('thai', 'เสียงพูดภาษาไทย');
+  row('stt', 'สั่งงานด้วยเสียง');
+  row('bt', 'Web Bluetooth (OBD-II)');
+  row('wake', 'กันจอดับ (Wake Lock)');
+  row('store', 'จำค่าในเครื่อง (localStorage)');
+  row('screen', 'ขนาดจอ');
+
+  // HTTPS
+  var secure = window.isSecureContext === true || location.protocol === 'https:';
+  set('https', secure ? 'ok' : 'no', location.protocol + (secure ? '' : ' — GPS และ Bluetooth ต้องใช้ HTTPS'));
+
+  // JS level
+  var es2017 = evalOk('async function f(){ await 1 }');
+  var es2020 = evalOk('var a = {}; return a?.b ?? 1');
+  var mod = has(document.createElement('script'), 'noModule');
+  set('js', es2020 && mod ? 'ok' : 'no',
+      'async/await: ' + (es2017 ? 'ได้' : 'ไม่ได้') + ', ES2020: ' + (es2020 ? 'ได้' : 'ไม่ได้') +
+      ', modules: ' + (mod ? 'ได้' : 'ไม่ได้') + ', fetch: ' + (has(window, 'fetch') ? 'ได้' : 'ไม่ได้'));
+
+  // WebGL
+  (function () {
+    var c = document.createElement('canvas'), gl2 = null, gl1 = null, info = '';
+    try { gl2 = c.getContext('webgl2'); } catch (e) {}
+    try { gl1 = document.createElement('canvas').getContext('webgl'); } catch (e) {}
+    var gl = gl2 || gl1;
+    if (gl) {
+      try {
+        var ext = gl.getExtension('WEBGL_debug_renderer_info');
+        if (ext) info = ' — ' + gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+      } catch (e) {}
+    }
+    set('webgl', gl ? 'ok' : 'no', (gl2 ? 'WebGL2' : gl1 ? 'WebGL1' : 'ไม่มี') + info);
+  })();
+
+  // Geolocation
+  var hasGeo = has(navigator, 'geolocation');
+  set('geo', hasGeo ? 'wait' : 'no', hasGeo ? 'กดปุ่ม 1 เพื่อทดสอบ' : 'browser นี้ไม่มี Geolocation API');
+  document.getElementById('bGeo').onclick = function () {
+    if (!hasGeo) return;
+    set('geo', 'wait', 'กำลังขอตำแหน่ง... (ถ้ามีหน้าต่างถาม ให้กดอนุญาต)');
+    var count = 0;
+    navigator.geolocation.watchPosition(function (p) {
+      count++;
+      var c = p.coords;
+      set('geo', 'ok',
+        c.latitude.toFixed(5) + ', ' + c.longitude.toFixed(5) +
+        ' | แม่นยำ ±' + Math.round(c.accuracy) + ' ม.' +
+        ' | ความเร็ว: ' + (c.speed == null ? 'ไม่มีข้อมูล' : Math.round(c.speed * 3.6) + ' กม./ชม.') +
+        ' | ทิศ: ' + (c.heading == null || isNaN(c.heading) ? 'ไม่มีข้อมูล' : Math.round(c.heading) + '°') +
+        ' | อัปเดต ' + count + ' ครั้ง');
+    }, function (err) {
+      var why = err.code === 1 ? 'ถูกปฏิเสธสิทธิ์' : err.code === 2 ? 'หาตำแหน่งไม่ได้' : 'หมดเวลา';
+      set('geo', 'no', why + ' (' + err.message + ')');
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  };
+
+  // Speech synthesis
+  var hasTts = has(window, 'speechSynthesis') && has(window, 'SpeechSynthesisUtterance');
+  function voices() { try { return window.speechSynthesis.getVoices() || []; } catch (e) { return []; } }
+  function thaiVoice() {
+    var v = voices();
+    for (var i = 0; i < v.length; i++) if ((v[i].lang || '').toLowerCase().indexOf('th') === 0) return v[i];
+    return null;
+  }
+  function showVoices() {
+    if (!hasTts) { set('tts', 'no', 'browser นี้ไม่มี Speech Synthesis'); set('thai', 'no', ''); return; }
+    var v = voices(), th = thaiVoice();
+    set('tts', 'wait', 'พบเสียง ' + v.length + ' แบบ — กดปุ่ม 2 แล้วฟังว่ามีเสียงออกลำโพงไหม');
+    set('thai', th ? 'ok' : (v.length ? 'no' : 'wait'),
+        th ? th.name + ' (' + th.lang + ')' : (v.length ? 'ไม่มีเสียงไทยติดตั้ง ต้องใช้เสียงจากเซิร์ฟเวอร์แทน' : 'ยังโหลดรายการเสียงไม่เสร็จ'));
+  }
+  showVoices();
+  if (hasTts) {
+    try { window.speechSynthesis.onvoiceschanged = showVoices; } catch (e) {}
+    setTimeout(showVoices, 1500);
+  }
+  document.getElementById('bSay').onclick = function () {
+    if (!hasTts) return;
+    try {
+      var u = new SpeechSynthesisUtterance('อีกสามร้อยเมตร เลี้ยวขวา');
+      u.lang = 'th-TH';
+      var th = thaiVoice(); if (th) u.voice = th;
+      u.onstart = function () { set('tts', 'ok', 'เริ่มพูดแล้ว — ถ้าได้ยินเสียงจากลำโพงรถ แปลว่าใช้ได้'); };
+      u.onerror = function (e) { set('tts', 'no', 'พูดไม่สำเร็จ: ' + (e.error || 'ไม่ทราบสาเหตุ')); };
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+      set('tts', 'wait', 'ส่งคำสั่งพูดแล้ว รอเสียง...');
+    } catch (e) { set('tts', 'no', String(e)); }
+  };
+
+  // Speech recognition
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  set('stt', SR ? 'ok' : 'no', SR ? 'มี API (ยังไม่ได้ทดสอบไมค์)' : 'ไม่รองรับ ต้องพิมพ์ค้นหาแทน');
+
+  // Bluetooth
+  var hasBt = has(navigator, 'bluetooth');
+  set('bt', hasBt ? 'wait' : 'no', hasBt ? 'กดปุ่ม 3 เพื่อทดสอบ' : 'ไม่รองรับ — ต่อ OBD-II จากหน้าเว็บโดยตรงไม่ได้');
+  document.getElementById('bBt').onclick = function () {
+    if (!hasBt) return;
+    set('bt', 'wait', 'กำลังเปิดหน้าต่างเลือกอุปกรณ์...');
+    try {
+      navigator.bluetooth.requestDevice({ acceptAllDevices: true }).then(function (d) {
+        set('bt', 'ok', 'เลือกอุปกรณ์ได้: ' + (d.name || 'ไม่มีชื่อ'));
+      }, function (e) {
+        // ผู้ใช้กดยกเลิก = หน้าต่างเปิดได้ ถือว่า API ทำงาน
+        if (e && e.name === 'NotFoundError') set('bt', 'ok', 'หน้าต่างเลือกอุปกรณ์เปิดได้ (ไม่ได้เลือกอุปกรณ์)');
+        else set('bt', 'no', (e && e.name) + ': ' + (e && e.message));
+      });
+    } catch (e) { set('bt', 'no', String(e)); }
+  };
+
+  // Wake lock
+  set('wake', has(navigator, 'wakeLock') ? 'ok' : 'no', has(navigator, 'wakeLock') ? '' : 'ไม่รองรับ (จอรถมักไม่ดับเองอยู่แล้ว)');
+
+  // Storage
+  (function () {
+    try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); set('store', 'ok', ''); }
+    catch (e) { set('store', 'no', 'ต้องใส่รหัส PIN ใหม่ทุกครั้งที่เปิด'); }
+  })();
+
+  // Screen
+  set('screen', 'ok', window.innerWidth + ' x ' + window.innerHeight + ' (จอ ' + screen.width + ' x ' + screen.height +
+      ', อัตราส่วนพิกเซล ' + (window.devicePixelRatio || 1) + ')');
+
+  document.getElementById('ua').appendChild(document.createTextNode(navigator.userAgent));
+})();
+</script>
+</body>
+</html>

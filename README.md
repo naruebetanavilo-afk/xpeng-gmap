@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# xpeng-gmap
 
-## Getting Started
+เว็บแอป Google Maps สำหรับเปิดใน browser บนจอรถ Xpeng (เป้าหมาย: G6 2024, XOS 5.9.12) พร้อมค้นหาสถานีชาร์จ EV และนำทางด้วยเสียงภาษาไทย
 
-First, run the development server:
+โปรเจกต์นี้เป็นโอเพนซอร์ส (MIT) **ไม่มีเซิร์ฟเวอร์กลางและไม่มี API key แจก** แต่ละคน deploy ของตัวเองและใช้ Google Maps API key ของตัวเอง
+
+> โปรเจกต์นี้ไม่เกี่ยวข้องกับ XPENG หรือ Google
+
+## สถานะ
+
+- [x] หน้า `/check` ตรวจว่า browser บนรถรองรับอะไรบ้าง
+- [ ] แผนที่ + ตำแหน่งรถ + ค้นหาสถานที่
+- [ ] สถานีชาร์จใกล้ฉัน (กรอง DC / CCS2)
+- [ ] เส้นทาง + เสียงนำทาง
+- [ ] ข้อมูลรถผ่าน OBD-II Bluetooth (เฟสถัดไป)
+
+รายละเอียดการออกแบบอยู่ที่ [`docs/design.md`](docs/design.md)
+
+## ติดตั้งใช้เอง
+
+1. Fork repo นี้
+2. สร้างโปรเจกต์ใน [Google Cloud Console](https://console.cloud.google.com/) เปิด billing แล้วเปิดใช้ **Maps JavaScript API**, **Places API (New)** และ **Routes API**
+3. สร้าง API key สองตัว
+   - key สำหรับ browser: จำกัดเป็น Maps JavaScript API และจำกัด HTTP referrer เป็นโดเมนของคุณ
+   - key สำหรับเซิร์ฟเวอร์: จำกัดเป็น Places API (New) และ Routes API
+4. Import repo เข้า [Vercel](https://vercel.com/new) แล้วตั้ง Environment Variables ตาม [`.env.example`](.env.example)
+5. เปิด `https://<โดเมนของคุณ>/check` บนจอรถเพื่อตรวจสอบก่อน
+
+แนะนำให้ตั้ง quota รายวันและ budget alert ใน Google Cloud เพื่อกันค่าใช้จ่ายเกิน
+
+## พัฒนาในเครื่อง
 
 ```bash
+cp .env.example .env.local
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## ข้อควรระวัง
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **ความปลอดภัย:** อย่าใช้งานหน้าจอขณะขับรถ ตั้งปลายทางตอนจอดเท่านั้น ผู้พัฒนาไม่รับผิดชอบความเสียหายจากการใช้งาน
+- **เงื่อนไข Google:** ข้อตกลงของ Google Maps Platform จำกัดการนำ API มาตรฐานไปทำระบบนำทางแบบเรียลไทม์ ผู้ที่ deploy ต้องอ่านและรับผิดชอบการใช้ key ของตัวเอง
+- **ห้าม commit API key** ลง repo ใช้ environment variables เท่านั้น
