@@ -78,6 +78,7 @@
   row('mse', 'สตรีมวิดีโอ (MSE)');
   row('wv', 'DRM Widevine (Netflix ต้องใช้)');
   row('wvhw', 'Widevine ระดับฮาร์ดแวร์ (ภาพ HD)');
+  row('wvrun', 'Widevine ทำงานจริง (สร้างคำขอใบอนุญาต)');
   row('pr', 'DRM PlayReady');
   row('codec', 'ชนิดวิดีโอที่เล่นได้');
 
@@ -239,6 +240,40 @@
   }
   drm('wv', 'com.widevine.alpha', 'SW_SECURE_CRYPTO', 'ไม่มี Widevine — นี่คือสาเหตุที่ Netflix เล่นไม่ได้');
   drm('wvhw', 'com.widevine.alpha', 'HW_SECURE_ALL', 'ไม่มีระดับฮาร์ดแวร์ — ถ้าเล่นได้จะได้แค่ภาพความละเอียดต่ำ');
+  // แถวบนถามแค่ว่า browser "บอกว่ารองรับ" แถวนี้ลองเปิดใช้ตัวถอดรหัสจริง
+  // จนถึงขั้นสร้างคำขอใบอนุญาต ซึ่งเป็นจุดที่ Netflix error M7702-1003 ล้ม
+  (function () {
+    if (!has(navigator, 'requestMediaKeySystemAccess')) { set('wvrun', 'no', 'ไม่มีระบบ DRM'); return; }
+    var stage = 'ขอสิทธิ์ใช้ Widevine', done = false;
+    function fail(e) {
+      if (done) return; done = true;
+      set('wvrun', 'no', 'ล้มที่ขั้น "' + stage + '" [' + ((e && e.name) || '') + ' ' + ((e && e.message) || e) + ']');
+    }
+    // กล่อง PSSH ของ Widevine แบบสั้นที่สุด ใช้ key id สมมติ ไม่เกี่ยวกับเนื้อหาจริง
+    var pssh = [0,0,0,52, 112,115,115,104, 0,0,0,0,
+      0xed,0xef,0x8b,0xa9,0x79,0xd6,0x4a,0xce,0xa3,0xc8,0x27,0xdc,0xd5,0x1d,0x21,0xed,
+      0,0,0,20, 8,1,18,16, 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
+    set('wvrun', 'wait', 'กำลังทดสอบ...');
+    setTimeout(function () { fail({ name: 'Timeout', message: 'ไม่ตอบภายใน 10 วินาที' }); }, 10000);
+    try {
+      navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{
+        initDataTypes: ['cenc'],
+        videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"', robustness: 'SW_SECURE_CRYPTO' }]
+      }]).then(function (access) {
+        stage = 'เปิดตัวถอดรหัส (createMediaKeys)';
+        return access.createMediaKeys();
+      }).then(function (keys) {
+        stage = 'สร้างคำขอใบอนุญาต (generateRequest)';
+        var session = keys.createSession();
+        session.addEventListener('message', function (ev) {
+          if (done) return; done = true;
+          set('wvrun', 'ok', 'ตัวถอดรหัสทำงาน สร้างคำขอได้ ' + ev.message.byteLength + ' ไบต์ (' + ev.messageType + ')');
+        });
+        return session.generateRequest('cenc', new Uint8Array(pssh));
+      }).then(null, fail);
+    } catch (e) { fail(e); }
+  })();
+
   drm('pr', 'com.microsoft.playready', '', 'ไม่มี (ปกติสำหรับ browser ตระกูล Chrome)');
 
   document.getElementById('ua').appendChild(document.createTextNode(navigator.userAgent));
